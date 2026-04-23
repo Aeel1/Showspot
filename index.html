@@ -419,8 +419,10 @@ let watchId = null;
 let mapCenter = null;   // { lat, lng }
 let mapZoom = 18;       // pixels per degree * zoom factor
 let canvasW = 0, canvasH = 0;
+let hasLeftMarkedZone = false; // só detecta chegada depois de se afastar
 
-const ARRIVAL_THRESHOLD = 15; // meters
+const ARRIVAL_THRESHOLD = 15;   // metros para considerar "chegou"
+const DEPARTURE_THRESHOLD = 20; // metros para considerar "saiu do lugar"
 
 // ─── ELEMENTS ────────────────────────────────────────
 const statusPill = document.getElementById('status-pill');
@@ -546,6 +548,7 @@ function startMarking() {
 
 function startTracking() {
   state = 'tracking';
+  hasLeftMarkedZone = false;
 
   // UI
   setView('tracking');
@@ -647,6 +650,17 @@ function updateMap() {
 function checkArrival() {
   if (!currentPos || !markedPos || state !== 'tracking') return;
   const dist = haversine(currentPos.lat, currentPos.lng, markedPos.lat, markedPos.lng);
+
+  // Primeiro espera você se afastar do ponto marcado
+  if (!hasLeftMarkedZone) {
+    if (dist >= DEPARTURE_THRESHOLD) {
+      hasLeftMarkedZone = true;
+      showToast('🚶 Rastreando... volte quando quiser!');
+    }
+    return;
+  }
+
+  // Só então verifica se voltou
   if (dist <= ARRIVAL_THRESHOLD) {
     triggerArrival();
   }
@@ -687,6 +701,7 @@ function resetAll() {
   markedPos = null;
   currentPos = null;
   watchId = null;
+  hasLeftMarkedZone = false;
 
   setView('idle');
   mainBtn.textContent = '📍 Marcar meu lugar aqui';
