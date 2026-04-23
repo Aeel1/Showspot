@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ShowSpot 🎵</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --neon: #FFE600;
+    --neon-green: #00FF88;
+    --orange: #FF6B1A;
+    --bg: #0A0A0F;
+    --surface: #12121A;
+    --card: #1A1A26;
+    --border: rgba(255,230,0,0.15);
+    --text: #F0F0F0;
+    --muted: #666;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  /* HEADER */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 20px 10px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    z-index: 10;
+  }
+
+  .logo {
+    font-family: 'Bebas Neue', cursive;
+    font-size: 28px;
+    letter-spacing: 2px;
+    color: var(--neon);
+    text-shadow: 0 0 20px rgba(255,230,0,0.5);
+  }
+
+  .status-pill {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 12px;
+    border-radius: 20px;
+    letter-spacing: 0.5px;
+    transition: all 0.4s;
+  }
+  .status-pill.idle { background: rgba(255,255,255,0.08); color: var(--muted); }
+  .status-pill.tracking { background: rgba(255,107,26,0.2); color: var(--orange); border: 1px solid var(--orange); animation: pulseOrb 1.5s infinite; }
+  .status-pill.arrived { background: rgba(0,255,136,0.15); color: var(--neon-green); border: 1px solid var(--neon-green); }
+
+  @keyframes pulseOrb { 0%,100%{opacity:1} 50%{opacity:0.6} }
+
+  /* MAP AREA */
+  #map-container {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+  }
+
+  #map {
+    width: 100%;
+    height: 100%;
+    background: var(--bg);
+  }
+
+  /* Fake map grid (when no real map tiles) */
+  .map-grid {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(255,230,0,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,230,0,0.04) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+  }
+
+  /* Leaflet overrides */
+  .leaflet-container { background: #0d0d15 !important; }
+  .leaflet-tile { filter: brightness(0.4) saturate(0.3) hue-rotate(200deg); }
+
+  /* BOTTOM PANEL */
+  #bottom-panel {
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    padding: 16px 20px 24px;
+    flex-shrink: 0;
+    z-index: 10;
+  }
+
+  /* COMPASS VIEW */
+  #compass-view {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  #compass-view.active { display: flex; }
+
+  .compass-wrap {
+    position: relative;
+    width: 120px;
+    height: 120px;
+  }
+
+  .compass-ring {
+    width: 120px; height: 120px;
+    border-radius: 50%;
+    border: 2px solid var(--border);
+    position: relative;
+    background: radial-gradient(circle, #1a1a2e 0%, var(--surface) 100%);
+    box-shadow: 0 0 30px rgba(255,230,0,0.1), inset 0 0 20px rgba(0,0,0,0.5);
+  }
+
+  /* Cardinal points */
+  .cardinal {
+    position: absolute;
+    font-family: 'Bebas Neue', cursive;
+    font-size: 12px;
+    color: rgba(255,230,0,0.4);
+    width: 100%; text-align: center;
+  }
+  .cardinal.n { top: 4px; }
+  .cardinal.s { bottom: 4px; }
+  .cardinal.e { right: 4px; top: 50%; transform: translateY(-50%); width: auto; }
+  .cardinal.w { left: 4px; top: 50%; transform: translateY(-50%); width: auto; }
+
+  #arrow-svg {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%) rotate(0deg);
+    transition: transform 0.3s ease;
+    filter: drop-shadow(0 0 8px rgba(255,107,26,0.8));
+  }
+
+  .compass-info {
+    text-align: center;
+  }
+  .distance-label {
+    font-size: 28px;
+    font-family: 'Bebas Neue', cursive;
+    color: var(--neon);
+    letter-spacing: 1px;
+    line-height: 1;
+  }
+  .distance-sub {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
+  /* ARRIVED STATE */
+  #arrived-view {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 16px;
+    animation: popIn 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  #arrived-view.active { display: flex; }
+
+  @keyframes popIn { from{transform:scale(0.5);opacity:0} to{transform:scale(1);opacity:1} }
+
+  .arrived-icon {
+    font-size: 52px;
+    animation: bounce 0.6s ease 0.2s both;
+  }
+  @keyframes bounce { 0%{transform:translateY(0)} 40%{transform:translateY(-12px)} 70%{transform:translateY(-4px)} 100%{transform:translateY(0)} }
+
+  .arrived-text {
+    font-family: 'Bebas Neue', cursive;
+    font-size: 30px;
+    color: var(--neon-green);
+    text-shadow: 0 0 20px rgba(0,255,136,0.6);
+    letter-spacing: 2px;
+  }
+  .arrived-sub { font-size: 13px; color: var(--muted); }
+
+  /* IDLE VIEW */
+  #idle-view {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 16px;
+  }
+  .idle-icon { font-size: 36px; }
+  .idle-text { font-size: 13px; color: var(--muted); text-align: center; line-height: 1.5; }
+
+  /* BUTTONS */
+  .btn {
+    width: 100%;
+    padding: 15px;
+    border-radius: 14px;
+    border: none;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    letter-spacing: 0.3px;
+  }
+  .btn:active { transform: scale(0.97); }
+
+  .btn-primary {
+    background: var(--neon);
+    color: #000;
+    box-shadow: 0 4px 20px rgba(255,230,0,0.3);
+  }
+  .btn-primary:hover { box-shadow: 0 4px 30px rgba(255,230,0,0.5); }
+
+  .btn-danger {
+    background: rgba(255,60,60,0.15);
+    color: #FF6060;
+    border: 1px solid rgba(255,60,60,0.3);
+    margin-top: 10px;
+  }
+
+  .btn-secondary {
+    background: var(--card);
+    color: var(--text);
+    border: 1px solid var(--border);
+    margin-top: 10px;
+  }
+
+  /* TOAST */
+  #toast {
+    position: fixed;
+    top: 70px; left: 50%; transform: translateX(-50%) translateY(-10px);
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 20px;
+    font-size: 13px;
+    color: var(--text);
+    opacity: 0;
+    transition: all 0.3s;
+    z-index: 999;
+    white-space: nowrap;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.5);
+    pointer-events: none;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* MY LOCATION DOT (on canvas map) */
+  .my-dot, .pin-dot {
+    position: absolute;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    transition: all 0.5s ease;
+    z-index: 5;
+  }
+  .my-dot {
+    width: 16px; height: 16px;
+    background: #4DA6FF;
+    border: 3px solid white;
+    box-shadow: 0 0 0 6px rgba(77,166,255,0.25), 0 0 20px rgba(77,166,255,0.5);
+    animation: dotPulse 2s infinite;
+  }
+  @keyframes dotPulse {
+    0%,100%{ box-shadow: 0 0 0 6px rgba(77,166,255,0.25), 0 0 20px rgba(77,166,255,0.5); }
+    50%{ box-shadow: 0 0 0 12px rgba(77,166,255,0.1), 0 0 30px rgba(77,166,255,0.7); }
+  }
+  .pin-dot {
+    width: 20px; height: 20px;
+    background: var(--neon);
+    border: 3px solid #000;
+    box-shadow: 0 0 0 4px rgba(255,230,0,0.3), 0 0 20px rgba(255,230,0,0.6);
+  }
+  .pin-dot.arrived-pin {
+    background: var(--neon-green);
+    box-shadow: 0 0 0 4px rgba(0,255,136,0.3), 0 0 25px rgba(0,255,136,0.8);
+    animation: arrivedPulse 1s infinite;
+  }
+  @keyframes arrivedPulse {
+    0%,100%{ transform: translate(-50%,-50%) scale(1); }
+    50%{ transform: translate(-50%,-50%) scale(1.3); }
+  }
+
+  /* CANVAS MAP */
+  #canvas-map {
+    width: 100%; height: 100%;
+    position: relative;
+    overflow: hidden;
+  }
+  canvas#streets { position: absolute; inset: 0; width:100%; height:100%; }
+
+  /* Accuracy ring */
+  .accuracy-ring {
+    position: absolute;
+    border-radius: 50%;
+    background: rgba(77,166,255,0.08);
+    border: 1px solid rgba(77,166,255,0.2);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    z-index: 3;
+    transition: all 0.5s;
+  }
+
+  /* Line from me to pin */
+  #line-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+    z-index: 4;
+    overflow: visible;
+  }
+
+  #line-path {
+    stroke: rgba(255,107,26,0.6);
+    stroke-width: 2;
+    stroke-dasharray: 8 6;
+    fill: none;
+    animation: dashMove 1s linear infinite;
+  }
+  @keyframes dashMove { to { stroke-dashoffset: -28; } }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">🎵 ShowSpot</div>
+  <div class="status-pill idle" id="status-pill">AGUARDANDO</div>
+</header>
+
+<div id="map-container">
+  <div id="canvas-map">
+    <div class="map-grid"></div>
+    <canvas id="streets"></canvas>
+    <svg id="line-svg" style="display:none">
+      <defs>
+        <marker id="arrowhead" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+          <path d="M0,0 L0,6 L8,3 z" fill="rgba(255,107,26,0.8)"/>
+        </marker>
+      </defs>
+      <path id="line-path" marker-end="url(#arrowhead)"/>
+    </svg>
+    <div class="accuracy-ring" id="accuracy-ring" style="display:none"></div>
+    <div class="my-dot" id="my-dot" style="display:none"></div>
+    <div class="pin-dot" id="pin-dot" style="display:none"></div>
+  </div>
+</div>
+
+<div id="bottom-panel">
+
+  <!-- IDLE STATE -->
+  <div id="idle-view">
+    <div class="idle-icon">📍</div>
+    <div class="idle-text">Pressione o botão abaixo para<br>marcar seu lugar no show!</div>
+  </div>
+
+  <!-- COMPASS VIEW (tracking) -->
+  <div id="compass-view">
+    <div style="display:flex;gap:20px;align-items:center">
+      <div class="compass-wrap">
+        <div class="compass-ring">
+          <span class="cardinal n">N</span>
+          <span class="cardinal s">S</span>
+          <span class="cardinal e">L</span>
+          <span class="cardinal w">O</span>
+          <svg id="arrow-svg" width="50" height="50" viewBox="0 0 50 50">
+            <polygon points="25,4 33,36 25,30 17,36" fill="var(--orange)" opacity="0.95"/>
+            <polygon points="25,46 17,14 25,20 33,14" fill="rgba(255,107,26,0.3)"/>
+            <circle cx="25" cy="25" r="4" fill="white"/>
+          </svg>
+        </div>
+      </div>
+      <div class="compass-info">
+        <div class="distance-label" id="distance-label">—</div>
+        <div class="distance-sub">metros até seu lugar</div>
+        <div style="margin-top:8px;font-size:12px;color:var(--muted)" id="bearing-label"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ARRIVED VIEW -->
+  <div id="arrived-view">
+    <div class="arrived-icon">🟢</div>
+    <div class="arrived-text">VOCÊ CHEGOU!</div>
+    <div class="arrived-sub">Bem-vindo de volta ao seu lugar 🎶</div>
+  </div>
+
+  <!-- MARK BUTTON -->
+  <button class="btn btn-primary" id="main-btn" onclick="handleMainBtn()">
+    📍 Marcar meu lugar aqui
+  </button>
+
+  <!-- CANCEL BUTTON -->
+  <button class="btn btn-danger" id="cancel-btn" style="display:none" onclick="cancelTracking()">
+    ✕ Cancelar marcação
+  </button>
+
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ─── STATE ───────────────────────────────────────────
+let state = 'idle'; // idle | marking | tracking | arrived
+let markedPos = null;   // { lat, lng }
+let currentPos = null;
+let watchId = null;
+let mapCenter = null;   // { lat, lng }
+let mapZoom = 18;       // pixels per degree * zoom factor
+let canvasW = 0, canvasH = 0;
+
+const ARRIVAL_THRESHOLD = 15; // meters
+
+// ─── ELEMENTS ────────────────────────────────────────
+const statusPill = document.getElementById('status-pill');
+const mainBtn = document.getElementById('main-btn');
+const cancelBtn = document.getElementById('cancel-btn');
+const idleView = document.getElementById('idle-view');
+const compassView = document.getElementById('compass-view');
+const arrivedView = document.getElementById('arrived-view');
+const myDot = document.getElementById('my-dot');
+const pinDot = document.getElementById('pin-dot');
+const arrowSvg = document.getElementById('arrow-svg');
+const distLabel = document.getElementById('distance-label');
+const bearingLabel = document.getElementById('bearing-label');
+const lineSvg = document.getElementById('line-svg');
+const linePath = document.getElementById('line-path');
+const accuracyRing = document.getElementById('accuracy-ring');
+const canvas = document.getElementById('streets');
+const ctx = canvas.getContext('2d');
+
+// ─── CANVAS RESIZE ───────────────────────────────────
+function resizeCanvas() {
+  const cont = document.getElementById('canvas-map');
+  canvasW = canvas.width = cont.clientWidth;
+  canvasH = canvas.height = cont.clientHeight;
+  drawStreets();
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+// Draw subtle street-like lines for atmosphere
+function drawStreets() {
+  ctx.clearRect(0, 0, canvasW, canvasH);
+  ctx.strokeStyle = 'rgba(255,230,0,0.06)';
+  ctx.lineWidth = 1;
+  // horizontal
+  for (let y = 0; y < canvasH; y += 80) {
+    ctx.beginPath();
+    ctx.moveTo(0, y + (Math.random()*10-5));
+    ctx.lineTo(canvasW, y + (Math.random()*10-5));
+    ctx.stroke();
+  }
+  // vertical
+  for (let x = 0; x < canvasW; x += 80) {
+    ctx.beginPath();
+    ctx.moveTo(x + (Math.random()*10-5), 0);
+    ctx.lineTo(x + (Math.random()*10-5), canvasH);
+    ctx.stroke();
+  }
+}
+
+// ─── GEOLOCATION UTILS ───────────────────────────────
+function haversine(lat1, lng1, lat2, lng2) {
+  const R = 6371000;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLng = (lng2 - lng1) * Math.PI / 180;
+  const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLng/2)**2;
+  return R * 2 * Math.asin(Math.sqrt(a));
+}
+
+function bearing(lat1, lng1, lat2, lng2) {
+  const dLng = (lng2 - lng1) * Math.PI / 180;
+  const y = Math.sin(dLng) * Math.cos(lat2 * Math.PI / 180);
+  const x = Math.cos(lat1*Math.PI/180)*Math.sin(lat2*Math.PI/180) - Math.sin(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.cos(dLng);
+  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+}
+
+function bearingName(deg) {
+  const dirs = ['Norte','Nordeste','Leste','Sudeste','Sul','Sudoeste','Oeste','Noroeste'];
+  return dirs[Math.round(deg/45) % 8];
+}
+
+// Convert lat/lng to pixel on our canvas
+function latLngToPixel(lat, lng) {
+  if (!mapCenter) return { x: canvasW/2, y: canvasH/2 };
+  const scale = 111320 * mapZoom / 1000; // pixels per degree (approx)
+  const x = canvasW/2 + (lng - mapCenter.lng) * scale * Math.cos(mapCenter.lat * Math.PI/180);
+  const y = canvasH/2 - (lat - mapCenter.lat) * scale;
+  return { x, y };
+}
+
+// ─── MAIN BUTTON ─────────────────────────────────────
+function handleMainBtn() {
+  if (state === 'idle') startMarking();
+  else if (state === 'arrived') resetAll();
+}
+
+function startMarking() {
+  state = 'marking';
+  mainBtn.textContent = '⏳ Obtendo localização...';
+  mainBtn.disabled = true;
+  showToast('📡 Buscando sua localização...');
+
+  if (!navigator.geolocation) {
+    showToast('❌ Geolocalização não suportada');
+    state = 'idle';
+    mainBtn.textContent = '📍 Marcar meu lugar aqui';
+    mainBtn.disabled = false;
+    return;
+  }
+
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      markedPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      currentPos = { ...markedPos };
+      mapCenter = { ...markedPos };
+      mapZoom = 12;
+
+      startTracking();
+    },
+    (err) => {
+      showToast('⚠️ Não foi possível obter localização. Usando modo demo.');
+      // DEMO MODE: fake position
+      markedPos = { lat: -25.4284, lng: -49.2733 }; // Curitiba
+      currentPos = { ...markedPos };
+      mapCenter = { ...markedPos };
+      mapZoom = 12;
+      startTracking();
+      startDemoMovement();
+    },
+    { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
+  );
+}
+
+function startTracking() {
+  state = 'tracking';
+
+  // UI
+  setView('tracking');
+  mainBtn.style.display = 'none';
+  cancelBtn.style.display = 'block';
+  showToast('✅ Lugar marcado! Pode ir buscar sua bebida 🍺');
+
+  // Show dots
+  myDot.style.display = 'block';
+  pinDot.style.display = 'block';
+  accuracyRing.style.display = 'block';
+  lineSvg.style.display = 'block';
+
+  updateMap();
+
+  // Watch position
+  if (navigator.geolocation && !window._demoMode) {
+    watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        currentPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        updateMap();
+        checkArrival();
+      },
+      () => {},
+      { enableHighAccuracy: true, maximumAge: 2000 }
+    );
+  }
+}
+
+// ─── DEMO MOVEMENT ───────────────────────────────────
+let demoAngle = 0;
+let demoTimer = null;
+
+function startDemoMovement() {
+  window._demoMode = true;
+  // Move "away" then back
+  let phase = 0;
+  demoTimer = setInterval(() => {
+    phase += 0.02;
+    const dist = Math.abs(Math.sin(phase)) * 0.0003; // ~30m max
+    currentPos = {
+      lat: markedPos.lat + Math.sin(phase) * dist,
+      lng: markedPos.lng + Math.cos(phase) * dist * 0.5
+    };
+    updateMap();
+    checkArrival();
+  }, 1000);
+}
+
+// ─── UPDATE MAP ──────────────────────────────────────
+function updateMap() {
+  if (!currentPos || !markedPos) return;
+
+  const myPx = latLngToPixel(currentPos.lat, currentPos.lng);
+  const pinPx = latLngToPixel(markedPos.lat, markedPos.lng);
+
+  // Recenter map to keep both visible
+  mapCenter = {
+    lat: (currentPos.lat + markedPos.lat) / 2,
+    lng: (currentPos.lng + markedPos.lng) / 2
+  };
+
+  const myPx2 = latLngToPixel(currentPos.lat, currentPos.lng);
+  const pinPx2 = latLngToPixel(markedPos.lat, markedPos.lng);
+
+  // My dot
+  myDot.style.left = myPx2.x + 'px';
+  myDot.style.top = myPx2.y + 'px';
+
+  // Pin
+  pinDot.style.left = pinPx2.x + 'px';
+  pinDot.style.top = pinPx2.y + 'px';
+
+  // Accuracy ring (fake 20m)
+  const ringSize = 60;
+  accuracyRing.style.width = ringSize + 'px';
+  accuracyRing.style.height = ringSize + 'px';
+  accuracyRing.style.left = myPx2.x + 'px';
+  accuracyRing.style.top = myPx2.y + 'px';
+
+  // Dashed line
+  linePath.setAttribute('d', `M${myPx2.x},${myPx2.y} L${pinPx2.x},${pinPx2.y}`);
+
+  // Compass arrow
+  const dist = haversine(currentPos.lat, currentPos.lng, markedPos.lat, markedPos.lng);
+  const bear = bearing(currentPos.lat, currentPos.lng, markedPos.lat, markedPos.lng);
+
+  arrowSvg.style.transform = `translate(-50%, -50%) rotate(${bear}deg)`;
+
+  if (dist < 1000) {
+    distLabel.textContent = Math.round(dist);
+  } else {
+    distLabel.textContent = (dist/1000).toFixed(1) + 'km';
+  }
+
+  bearingLabel.textContent = '↗ Direção: ' + bearingName(bear);
+}
+
+function checkArrival() {
+  if (!currentPos || !markedPos || state !== 'tracking') return;
+  const dist = haversine(currentPos.lat, currentPos.lng, markedPos.lat, markedPos.lng);
+  if (dist <= ARRIVAL_THRESHOLD) {
+    triggerArrival();
+  }
+}
+
+// ─── ARRIVAL ─────────────────────────────────────────
+function triggerArrival() {
+  state = 'arrived';
+  if (watchId) navigator.geolocation.clearWatch(watchId);
+  if (demoTimer) clearInterval(demoTimer);
+
+  setView('arrived');
+  statusPill.className = 'status-pill arrived';
+  statusPill.textContent = 'CHEGOU! ✓';
+
+  pinDot.classList.add('arrived-pin');
+  lineSvg.style.display = 'none';
+
+  mainBtn.style.display = 'block';
+  mainBtn.textContent = '🔄 Marcar novo lugar';
+  mainBtn.disabled = false;
+  cancelBtn.style.display = 'none';
+
+  showToast('🟢 Você chegou ao seu lugar!', 4000);
+}
+
+// ─── CANCEL ──────────────────────────────────────────
+function cancelTracking() {
+  if (watchId) navigator.geolocation.clearWatch(watchId);
+  if (demoTimer) clearInterval(demoTimer);
+  window._demoMode = false;
+  resetAll();
+  showToast('Marcação cancelada');
+}
+
+function resetAll() {
+  state = 'idle';
+  markedPos = null;
+  currentPos = null;
+  watchId = null;
+
+  setView('idle');
+  mainBtn.textContent = '📍 Marcar meu lugar aqui';
+  mainBtn.disabled = false;
+  mainBtn.style.display = 'block';
+  cancelBtn.style.display = 'none';
+
+  myDot.style.display = 'none';
+  pinDot.style.display = 'none';
+  pinDot.classList.remove('arrived-pin');
+  accuracyRing.style.display = 'none';
+  lineSvg.style.display = 'none';
+
+  statusPill.className = 'status-pill idle';
+  statusPill.textContent = 'AGUARDANDO';
+
+  drawStreets();
+}
+
+// ─── VIEW SWITCHER ────────────────────────────────────
+function setView(v) {
+  idleView.style.display = v === 'idle' ? 'flex' : 'none';
+  compassView.classList.toggle('active', v === 'tracking');
+  arrivedView.classList.toggle('active', v === 'arrived');
+
+  if (v === 'tracking') {
+    statusPill.className = 'status-pill tracking';
+    statusPill.textContent = 'RASTREANDO';
+  }
+}
+
+// ─── TOAST ───────────────────────────────────────────
+let toastTimer;
+function showToast(msg, dur = 2800) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), dur);
+}
+
+// Init
+setView('idle');
+</script>
+</body>
+</html>
