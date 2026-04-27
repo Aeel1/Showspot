@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>ShowSpot 🎵</title>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <style>
   :root {
     --neon: #FFE600;
@@ -15,10 +17,10 @@
     --card: #1A1A26;
     --border: rgba(255,230,0,0.15);
     --text: #F0F0F0;
-    --muted: #666;
+    --muted: #888;
   }
 
-  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
 
   body {
     font-family: 'DM Sans', sans-serif;
@@ -31,305 +33,150 @@
     user-select: none;
   }
 
-  /* HEADER */
   header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 14px 20px 10px;
+    padding: 12px 18px 10px;
     background: var(--surface);
     border-bottom: 1px solid var(--border);
     flex-shrink: 0;
-    z-index: 10;
+    z-index: 1000;
   }
-
   .logo {
     font-family: 'Bebas Neue', cursive;
-    font-size: 28px;
+    font-size: 26px;
     letter-spacing: 2px;
     color: var(--neon);
-    text-shadow: 0 0 20px rgba(255,230,0,0.5);
+    text-shadow: 0 0 18px rgba(255,230,0,0.5);
   }
-
   .status-pill {
-    font-size: 11px;
-    font-weight: 600;
-    padding: 4px 12px;
-    border-radius: 20px;
-    letter-spacing: 0.5px;
-    transition: all 0.4s;
+    font-size: 11px; font-weight: 600;
+    padding: 4px 12px; border-radius: 20px;
+    letter-spacing: 0.5px; transition: all 0.4s;
   }
-  .status-pill.idle { background: rgba(255,255,255,0.08); color: var(--muted); }
-  .status-pill.tracking { background: rgba(255,107,26,0.2); color: var(--orange); border: 1px solid var(--orange); animation: pulseOrb 1.5s infinite; }
-  .status-pill.arrived { background: rgba(0,255,136,0.15); color: var(--neon-green); border: 1px solid var(--neon-green); }
+  .status-pill.idle     { background: rgba(255,255,255,0.07); color: var(--muted); }
+  .status-pill.tracking { background: rgba(255,107,26,0.18); color: var(--orange); border: 1px solid var(--orange); animation: pulseOrb 1.5s infinite; }
+  .status-pill.arrived  { background: rgba(0,255,136,0.13); color: var(--neon-green); border: 1px solid var(--neon-green); }
+  @keyframes pulseOrb { 0%,100%{opacity:1} 50%{opacity:0.55} }
 
-  @keyframes pulseOrb { 0%,100%{opacity:1} 50%{opacity:0.6} }
+  #map { flex:1; z-index:1; }
 
-  /* MAP AREA */
-  #map-container {
-    flex: 1;
-    position: relative;
-    overflow: hidden;
-  }
+  /* Leaflet dark skin */
+  .leaflet-container { background:#0d0d18 !important; }
+  .leaflet-tile { filter: brightness(0.72) saturate(0.55) hue-rotate(185deg) contrast(1.08); }
+  .leaflet-control-zoom a { background:var(--card) !important; color:var(--neon) !important; border-color:var(--border) !important; font-weight:bold; }
+  .leaflet-control-attribution { background:rgba(10,10,15,0.75) !important; color:#444 !important; font-size:9px !important; }
+  .leaflet-control-attribution a { color:#555 !important; }
+  .leaflet-popup-content-wrapper { background:var(--card); color:var(--text); border:1px solid var(--border); border-radius:10px; }
+  .leaflet-popup-tip { background:var(--card); }
 
-  #map {
-    width: 100%;
-    height: 100%;
-    background: var(--bg);
-  }
-
-  /* Fake map grid (when no real map tiles) */
-  .map-grid {
-    position: absolute; inset: 0;
-    background-image:
-      linear-gradient(rgba(255,230,0,0.04) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(255,230,0,0.04) 1px, transparent 1px);
-    background-size: 40px 40px;
-    pointer-events: none;
-  }
-
-  /* Leaflet overrides */
-  .leaflet-container { background: #0d0d15 !important; }
-  .leaflet-tile { filter: brightness(0.4) saturate(0.3) hue-rotate(200deg); }
-
-  /* BOTTOM PANEL */
-  #bottom-panel {
-    background: var(--surface);
-    border-top: 1px solid var(--border);
-    padding: 16px 20px 24px;
-    flex-shrink: 0;
-    z-index: 10;
-  }
-
-  /* COMPASS VIEW */
-  #compass-view {
-    display: none;
-    flex-direction: column;
-    align-items: center;
-    gap: 10px;
-    margin-bottom: 16px;
-  }
-  #compass-view.active { display: flex; }
-
-  .compass-wrap {
-    position: relative;
-    width: 120px;
-    height: 120px;
-  }
-
-  .compass-ring {
-    width: 120px; height: 120px;
-    border-radius: 50%;
-    border: 2px solid var(--border);
-    position: relative;
-    background: radial-gradient(circle, #1a1a2e 0%, var(--surface) 100%);
-    box-shadow: 0 0 30px rgba(255,230,0,0.1), inset 0 0 20px rgba(0,0,0,0.5);
-  }
-
-  /* Cardinal points */
-  .cardinal {
-    position: absolute;
-    font-family: 'Bebas Neue', cursive;
-    font-size: 12px;
-    color: rgba(255,230,0,0.4);
-    width: 100%; text-align: center;
-  }
-  .cardinal.n { top: 4px; }
-  .cardinal.s { bottom: 4px; }
-  .cardinal.e { right: 4px; top: 50%; transform: translateY(-50%); width: auto; }
-  .cardinal.w { left: 4px; top: 50%; transform: translateY(-50%); width: auto; }
-
-  #arrow-svg {
-    position: absolute;
-    top: 50%; left: 50%;
-    transform: translate(-50%, -50%) rotate(0deg);
-    transition: transform 0.3s ease;
-    filter: drop-shadow(0 0 8px rgba(255,107,26,0.8));
-  }
-
-  .compass-info {
-    text-align: center;
-  }
-  .distance-label {
-    font-size: 28px;
-    font-family: 'Bebas Neue', cursive;
-    color: var(--neon);
-    letter-spacing: 1px;
-    line-height: 1;
-  }
-  .distance-sub {
-    font-size: 11px;
-    color: var(--muted);
-    margin-top: 2px;
-  }
-
-  /* ARRIVED STATE */
-  #arrived-view {
-    display: none;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 16px;
-    animation: popIn 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
-  }
-  #arrived-view.active { display: flex; }
-
-  @keyframes popIn { from{transform:scale(0.5);opacity:0} to{transform:scale(1);opacity:1} }
-
-  .arrived-icon {
-    font-size: 52px;
-    animation: bounce 0.6s ease 0.2s both;
-  }
-  @keyframes bounce { 0%{transform:translateY(0)} 40%{transform:translateY(-12px)} 70%{transform:translateY(-4px)} 100%{transform:translateY(0)} }
-
-  .arrived-text {
-    font-family: 'Bebas Neue', cursive;
-    font-size: 30px;
-    color: var(--neon-green);
-    text-shadow: 0 0 20px rgba(0,255,136,0.6);
-    letter-spacing: 2px;
-  }
-  .arrived-sub { font-size: 13px; color: var(--muted); }
-
-  /* IDLE VIEW */
-  #idle-view {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 6px;
-    margin-bottom: 16px;
-  }
-  .idle-icon { font-size: 36px; }
-  .idle-text { font-size: 13px; color: var(--muted); text-align: center; line-height: 1.5; }
-
-  /* BUTTONS */
-  .btn {
-    width: 100%;
-    padding: 15px;
-    border-radius: 14px;
-    border: none;
-    font-family: 'DM Sans', sans-serif;
-    font-size: 15px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.2s;
-    letter-spacing: 0.3px;
-  }
-  .btn:active { transform: scale(0.97); }
-
-  .btn-primary {
-    background: var(--neon);
-    color: #000;
-    box-shadow: 0 4px 20px rgba(255,230,0,0.3);
-  }
-  .btn-primary:hover { box-shadow: 0 4px 30px rgba(255,230,0,0.5); }
-
-  .btn-danger {
-    background: rgba(255,60,60,0.15);
-    color: #FF6060;
-    border: 1px solid rgba(255,60,60,0.3);
-    margin-top: 10px;
-  }
-
-  .btn-secondary {
-    background: var(--card);
-    color: var(--text);
-    border: 1px solid var(--border);
-    margin-top: 10px;
-  }
-
-  /* TOAST */
-  #toast {
-    position: fixed;
-    top: 70px; left: 50%; transform: translateX(-50%) translateY(-10px);
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 10px 20px;
-    font-size: 13px;
-    color: var(--text);
-    opacity: 0;
-    transition: all 0.3s;
-    z-index: 999;
-    white-space: nowrap;
-    box-shadow: 0 8px 30px rgba(0,0,0,0.5);
-    pointer-events: none;
-  }
-  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
-
-  /* MY LOCATION DOT (on canvas map) */
-  .my-dot, .pin-dot {
-    position: absolute;
-    border-radius: 50%;
-    transform: translate(-50%, -50%);
-    transition: all 0.5s ease;
-    z-index: 5;
-  }
-  .my-dot {
-    width: 16px; height: 16px;
-    background: #4DA6FF;
-    border: 3px solid white;
-    box-shadow: 0 0 0 6px rgba(77,166,255,0.25), 0 0 20px rgba(77,166,255,0.5);
-    animation: dotPulse 2s infinite;
+  /* Custom marker styles */
+  .my-marker {
+    width:18px; height:18px;
+    background:#4DA6FF;
+    border:3px solid #fff;
+    border-radius:50%;
+    box-shadow:0 0 0 6px rgba(77,166,255,0.22), 0 0 18px rgba(77,166,255,0.55);
+    animation:dotPulse 2s infinite;
   }
   @keyframes dotPulse {
-    0%,100%{ box-shadow: 0 0 0 6px rgba(77,166,255,0.25), 0 0 20px rgba(77,166,255,0.5); }
-    50%{ box-shadow: 0 0 0 12px rgba(77,166,255,0.1), 0 0 30px rgba(77,166,255,0.7); }
-  }
-  .pin-dot {
-    width: 20px; height: 20px;
-    background: var(--neon);
-    border: 3px solid #000;
-    box-shadow: 0 0 0 4px rgba(255,230,0,0.3), 0 0 20px rgba(255,230,0,0.6);
-  }
-  .pin-dot.arrived-pin {
-    background: var(--neon-green);
-    box-shadow: 0 0 0 4px rgba(0,255,136,0.3), 0 0 25px rgba(0,255,136,0.8);
-    animation: arrivedPulse 1s infinite;
-  }
-  @keyframes arrivedPulse {
-    0%,100%{ transform: translate(-50%,-50%) scale(1); }
-    50%{ transform: translate(-50%,-50%) scale(1.3); }
+    0%,100%{ box-shadow:0 0 0 6px rgba(77,166,255,0.22),0 0 18px rgba(77,166,255,0.55); }
+    50%     { box-shadow:0 0 0 14px rgba(77,166,255,0.07),0 0 28px rgba(77,166,255,0.75); }
   }
 
-  /* CANVAS MAP */
-  #canvas-map {
-    width: 100%; height: 100%;
-    position: relative;
-    overflow: hidden;
+  .pin-wrap { display:flex; flex-direction:column; align-items:center; }
+  .pin-head {
+    width:28px; height:28px;
+    background:var(--neon);
+    border:3px solid #111;
+    border-radius:50% 50% 50% 0;
+    transform:rotate(-45deg);
+    box-shadow:0 0 12px rgba(255,230,0,0.65);
+    transition:background 0.4s, box-shadow 0.4s;
   }
-  canvas#streets { position: absolute; inset: 0; width:100%; height:100%; }
-
-  /* Accuracy ring */
-  .accuracy-ring {
-    position: absolute;
-    border-radius: 50%;
-    background: rgba(77,166,255,0.08);
-    border: 1px solid rgba(77,166,255,0.2);
-    transform: translate(-50%, -50%);
-    pointer-events: none;
-    z-index: 3;
-    transition: all 0.5s;
+  .pin-head.arrived {
+    background:var(--neon-green);
+    box-shadow:0 0 16px rgba(0,255,136,0.85);
+    animation:pinBounce 0.8s infinite;
   }
+  @keyframes pinBounce { 0%,100%{transform:rotate(-45deg) scale(1)} 50%{transform:rotate(-45deg) scale(1.18)} }
 
-  /* Line from me to pin */
-  #line-svg {
-    position: absolute;
-    inset: 0;
-    width: 100%; height: 100%;
-    pointer-events: none;
-    z-index: 4;
-    overflow: visible;
+  /* Bottom panel */
+  #bottom-panel {
+    background:var(--surface);
+    border-top:1px solid var(--border);
+    padding:14px 18px 22px;
+    flex-shrink:0;
+    z-index:1000;
   }
 
-  #line-path {
-    stroke: rgba(255,107,26,0.6);
-    stroke-width: 2;
-    stroke-dasharray: 8 6;
-    fill: none;
-    animation: dashMove 1s linear infinite;
+  #compass-view { display:none; flex-direction:column; align-items:center; gap:8px; margin-bottom:14px; }
+  #compass-view.active { display:flex; }
+
+  .compass-row { display:flex; gap:18px; align-items:center; }
+
+  .compass-ring {
+    width:110px; height:110px;
+    border-radius:50%;
+    border:2px solid var(--border);
+    background:radial-gradient(circle, #1a1a2e 0%, var(--surface) 100%);
+    box-shadow:0 0 28px rgba(255,230,0,0.08), inset 0 0 18px rgba(0,0,0,0.5);
+    position:relative; flex-shrink:0;
   }
-  @keyframes dashMove { to { stroke-dashoffset: -28; } }
+  .cardinal {
+    position:absolute; font-family:'Bebas Neue',cursive; font-size:11px;
+    color:rgba(255,230,0,0.35); width:100%; text-align:center;
+  }
+  .cardinal.n{top:5px}.cardinal.s{bottom:5px}
+  .cardinal.e{right:5px;top:50%;transform:translateY(-50%);width:auto}
+  .cardinal.w{left:5px;top:50%;transform:translateY(-50%);width:auto}
+
+  #arrow-svg {
+    position:absolute; top:50%; left:50%;
+    transform:translate(-50%,-50%) rotate(0deg);
+    transition:transform 0.35s ease;
+    filter:drop-shadow(0 0 7px rgba(255,107,26,0.85));
+  }
+
+  .compass-info { text-align:center; }
+  .dist-val  { font-family:'Bebas Neue',cursive; font-size:34px; color:var(--neon); line-height:1; }
+  .dist-unit { font-size:12px; color:var(--muted); margin-top:1px; }
+  .dir-label { font-size:11px; color:var(--muted); margin-top:6px; }
+
+  #arrived-view { display:none; flex-direction:column; align-items:center; gap:6px; margin-bottom:14px; }
+  #arrived-view.active { display:flex; animation:popIn 0.5s cubic-bezier(0.34,1.56,0.64,1); }
+  @keyframes popIn { from{transform:scale(0.5);opacity:0} to{transform:scale(1);opacity:1} }
+  .arrived-emoji { font-size:46px; animation:bounce 0.6s ease 0.15s both; }
+  @keyframes bounce { 0%{transform:translateY(0)} 40%{transform:translateY(-10px)} 70%{transform:translateY(-3px)} 100%{transform:translateY(0)} }
+  .arrived-title { font-family:'Bebas Neue',cursive; font-size:28px; color:var(--neon-green); text-shadow:0 0 18px rgba(0,255,136,0.55); letter-spacing:2px; }
+  .arrived-sub { font-size:12px; color:var(--muted); }
+
+  #idle-view { display:flex; flex-direction:column; align-items:center; gap:5px; margin-bottom:14px; }
+  .idle-emoji { font-size:32px; }
+  .idle-text  { font-size:13px; color:var(--muted); text-align:center; line-height:1.55; }
+
+  .btn {
+    width:100%; padding:14px; border-radius:13px; border:none;
+    font-family:'DM Sans',sans-serif; font-size:15px; font-weight:600;
+    cursor:pointer; transition:all 0.2s; letter-spacing:0.3px;
+  }
+  .btn:active { transform:scale(0.97); }
+  .btn-primary { background:var(--neon); color:#000; box-shadow:0 4px 18px rgba(255,230,0,0.28); }
+  .btn-primary:hover { box-shadow:0 4px 28px rgba(255,230,0,0.45); }
+  .btn-danger { background:rgba(255,60,60,0.13); color:#FF6060; border:1px solid rgba(255,60,60,0.28); margin-top:9px; }
+
+  #toast {
+    position:fixed; top:64px; left:50%;
+    transform:translateX(-50%) translateY(-8px);
+    background:var(--card); border:1px solid var(--border);
+    border-radius:12px; padding:9px 18px;
+    font-size:13px; color:var(--text);
+    opacity:0; transition:all 0.3s; z-index:9999;
+    white-space:nowrap; box-shadow:0 8px 28px rgba(0,0,0,0.5);
+    pointer-events:none;
+  }
+  #toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
 </style>
 </head>
 <body>
@@ -339,411 +186,294 @@
   <div class="status-pill idle" id="status-pill">AGUARDANDO</div>
 </header>
 
-<div id="map-container">
-  <div id="canvas-map">
-    <div class="map-grid"></div>
-    <canvas id="streets"></canvas>
-    <svg id="line-svg" style="display:none">
-      <defs>
-        <marker id="arrowhead" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
-          <path d="M0,0 L0,6 L8,3 z" fill="rgba(255,107,26,0.8)"/>
-        </marker>
-      </defs>
-      <path id="line-path" marker-end="url(#arrowhead)"/>
-    </svg>
-    <div class="accuracy-ring" id="accuracy-ring" style="display:none"></div>
-    <div class="my-dot" id="my-dot" style="display:none"></div>
-    <div class="pin-dot" id="pin-dot" style="display:none"></div>
-  </div>
-</div>
+<div id="map"></div>
 
 <div id="bottom-panel">
 
-  <!-- IDLE STATE -->
   <div id="idle-view">
-    <div class="idle-icon">📍</div>
-    <div class="idle-text">Pressione o botão abaixo para<br>marcar seu lugar no show!</div>
+    <div class="idle-emoji">📍</div>
+    <div class="idle-text">Pressione o botão para marcar<br>seu lugar no show!</div>
   </div>
 
-  <!-- COMPASS VIEW (tracking) -->
   <div id="compass-view">
-    <div style="display:flex;gap:20px;align-items:center">
-      <div class="compass-wrap">
-        <div class="compass-ring">
-          <span class="cardinal n">N</span>
-          <span class="cardinal s">S</span>
-          <span class="cardinal e">L</span>
-          <span class="cardinal w">O</span>
-          <svg id="arrow-svg" width="50" height="50" viewBox="0 0 50 50">
-            <polygon points="25,4 33,36 25,30 17,36" fill="var(--orange)" opacity="0.95"/>
-            <polygon points="25,46 17,14 25,20 33,14" fill="rgba(255,107,26,0.3)"/>
-            <circle cx="25" cy="25" r="4" fill="white"/>
-          </svg>
-        </div>
+    <div class="compass-row">
+      <div class="compass-ring">
+        <span class="cardinal n">N</span>
+        <span class="cardinal s">S</span>
+        <span class="cardinal e">L</span>
+        <span class="cardinal w">O</span>
+        <svg id="arrow-svg" width="48" height="48" viewBox="0 0 48 48">
+          <polygon points="24,4 31,34 24,28 17,34" fill="var(--orange)" opacity="0.95"/>
+          <polygon points="24,44 17,14 24,20 31,14" fill="rgba(255,107,26,0.28)"/>
+          <circle cx="24" cy="24" r="4" fill="white"/>
+        </svg>
       </div>
       <div class="compass-info">
-        <div class="distance-label" id="distance-label">—</div>
-        <div class="distance-sub">metros até seu lugar</div>
-        <div style="margin-top:8px;font-size:12px;color:var(--muted)" id="bearing-label"></div>
+        <div class="dist-val" id="dist-val">—</div>
+        <div class="dist-unit">metros até seu lugar</div>
+        <div class="dir-label" id="dir-label">aguardando GPS...</div>
       </div>
     </div>
   </div>
 
-  <!-- ARRIVED VIEW -->
   <div id="arrived-view">
-    <div class="arrived-icon">🟢</div>
-    <div class="arrived-text">VOCÊ CHEGOU!</div>
+    <div class="arrived-emoji">🟢</div>
+    <div class="arrived-title">VOCÊ CHEGOU!</div>
     <div class="arrived-sub">Bem-vindo de volta ao seu lugar 🎶</div>
   </div>
 
-  <!-- MARK BUTTON -->
   <button class="btn btn-primary" id="main-btn" onclick="handleMainBtn()">
     📍 Marcar meu lugar aqui
   </button>
-
-  <!-- CANCEL BUTTON -->
   <button class="btn btn-danger" id="cancel-btn" style="display:none" onclick="cancelTracking()">
     ✕ Cancelar marcação
   </button>
 
 </div>
-
 <div id="toast"></div>
 
 <script>
-// ─── STATE ───────────────────────────────────────────
-let state = 'idle'; // idle | marking | tracking | arrived
-let markedPos = null;   // { lat, lng }
+// ── STATE ─────────────────────────────────────────────
+let state = 'idle';
+let markedPos = null;
 let currentPos = null;
 let watchId = null;
-let mapCenter = null;   // { lat, lng }
-let mapZoom = 18;       // pixels per degree * zoom factor
-let canvasW = 0, canvasH = 0;
-let hasLeftMarkedZone = false; // só detecta chegada depois de se afastar
+let hasLeftMarkedZone = false;
+let demoTimer = null;
 
-const ARRIVAL_THRESHOLD = 15;   // metros para considerar "chegou"
-const DEPARTURE_THRESHOLD = 20; // metros para considerar "saiu do lugar"
+const ARRIVAL_DIST   = 15;
+const DEPARTURE_DIST = 20;
 
-// ─── ELEMENTS ────────────────────────────────────────
-const statusPill = document.getElementById('status-pill');
-const mainBtn = document.getElementById('main-btn');
-const cancelBtn = document.getElementById('cancel-btn');
-const idleView = document.getElementById('idle-view');
+// ── MAP SETUP ─────────────────────────────────────────
+const map = L.map('map', { zoomControl:true, attributionControl:true });
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution:'© <a href="https://openstreetmap.org">OpenStreetMap</a>',
+  maxZoom: 19,
+}).addTo(map);
+
+map.setView([-15.7801, -47.9292], 4);
+
+let myMarker  = null;
+let pinMarker = null;
+let trackLine = null;
+
+function makeMyIcon() {
+  return L.divIcon({
+    className:'',
+    html:'<div class="my-marker"></div>',
+    iconSize:[18,18], iconAnchor:[9,9]
+  });
+}
+
+function makePinIcon(arrived=false) {
+  return L.divIcon({
+    className:'',
+    html:`<div class="pin-wrap"><div class="pin-head${arrived?' arrived':''}"></div></div>`,
+    iconSize:[28,36], iconAnchor:[14,34]
+  });
+}
+
+// ── DOM REFS ──────────────────────────────────────────
+const statusPill  = document.getElementById('status-pill');
+const mainBtn     = document.getElementById('main-btn');
+const cancelBtn   = document.getElementById('cancel-btn');
+const idleView    = document.getElementById('idle-view');
 const compassView = document.getElementById('compass-view');
 const arrivedView = document.getElementById('arrived-view');
-const myDot = document.getElementById('my-dot');
-const pinDot = document.getElementById('pin-dot');
-const arrowSvg = document.getElementById('arrow-svg');
-const distLabel = document.getElementById('distance-label');
-const bearingLabel = document.getElementById('bearing-label');
-const lineSvg = document.getElementById('line-svg');
-const linePath = document.getElementById('line-path');
-const accuracyRing = document.getElementById('accuracy-ring');
-const canvas = document.getElementById('streets');
-const ctx = canvas.getContext('2d');
+const arrowSvg    = document.getElementById('arrow-svg');
+const distVal     = document.getElementById('dist-val');
+const dirLabel    = document.getElementById('dir-label');
 
-// ─── CANVAS RESIZE ───────────────────────────────────
-function resizeCanvas() {
-  const cont = document.getElementById('canvas-map');
-  canvasW = canvas.width = cont.clientWidth;
-  canvasH = canvas.height = cont.clientHeight;
-  drawStreets();
+// ── GEO UTILS ─────────────────────────────────────────
+function haversine(la1,ln1,la2,ln2) {
+  const R=6371000, dLa=(la2-la1)*Math.PI/180, dLn=(ln2-ln1)*Math.PI/180;
+  const a=Math.sin(dLa/2)**2+Math.cos(la1*Math.PI/180)*Math.cos(la2*Math.PI/180)*Math.sin(dLn/2)**2;
+  return R*2*Math.asin(Math.sqrt(a));
 }
-window.addEventListener('resize', resizeCanvas);
-resizeCanvas();
-
-// Draw subtle street-like lines for atmosphere
-function drawStreets() {
-  ctx.clearRect(0, 0, canvasW, canvasH);
-  ctx.strokeStyle = 'rgba(255,230,0,0.06)';
-  ctx.lineWidth = 1;
-  // horizontal
-  for (let y = 0; y < canvasH; y += 80) {
-    ctx.beginPath();
-    ctx.moveTo(0, y + (Math.random()*10-5));
-    ctx.lineTo(canvasW, y + (Math.random()*10-5));
-    ctx.stroke();
-  }
-  // vertical
-  for (let x = 0; x < canvasW; x += 80) {
-    ctx.beginPath();
-    ctx.moveTo(x + (Math.random()*10-5), 0);
-    ctx.lineTo(x + (Math.random()*10-5), canvasH);
-    ctx.stroke();
-  }
+function bearing(la1,ln1,la2,ln2) {
+  const dLn=(ln2-ln1)*Math.PI/180;
+  const y=Math.sin(dLn)*Math.cos(la2*Math.PI/180);
+  const x=Math.cos(la1*Math.PI/180)*Math.sin(la2*Math.PI/180)-Math.sin(la1*Math.PI/180)*Math.cos(la2*Math.PI/180)*Math.cos(dLn);
+  return(Math.atan2(y,x)*180/Math.PI+360)%360;
+}
+function bName(d) {
+  return['Norte','Nordeste','Leste','Sudeste','Sul','Sudoeste','Oeste','Noroeste'][Math.round(d/45)%8];
 }
 
-// ─── GEOLOCATION UTILS ───────────────────────────────
-function haversine(lat1, lng1, lat2, lng2) {
-  const R = 6371000;
-  const dLat = (lat2 - lat1) * Math.PI / 180;
-  const dLng = (lng2 - lng1) * Math.PI / 180;
-  const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLng/2)**2;
-  return R * 2 * Math.asin(Math.sqrt(a));
-}
-
-function bearing(lat1, lng1, lat2, lng2) {
-  const dLng = (lng2 - lng1) * Math.PI / 180;
-  const y = Math.sin(dLng) * Math.cos(lat2 * Math.PI / 180);
-  const x = Math.cos(lat1*Math.PI/180)*Math.sin(lat2*Math.PI/180) - Math.sin(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.cos(dLng);
-  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
-}
-
-function bearingName(deg) {
-  const dirs = ['Norte','Nordeste','Leste','Sudeste','Sul','Sudoeste','Oeste','Noroeste'];
-  return dirs[Math.round(deg/45) % 8];
-}
-
-// Convert lat/lng to pixel on our canvas
-function latLngToPixel(lat, lng) {
-  if (!mapCenter) return { x: canvasW/2, y: canvasH/2 };
-  const scale = 111320 * mapZoom / 1000; // pixels per degree (approx)
-  const x = canvasW/2 + (lng - mapCenter.lng) * scale * Math.cos(mapCenter.lat * Math.PI/180);
-  const y = canvasH/2 - (lat - mapCenter.lat) * scale;
-  return { x, y };
-}
-
-// ─── MAIN BUTTON ─────────────────────────────────────
+// ── MAIN BTN ──────────────────────────────────────────
 function handleMainBtn() {
-  if (state === 'idle') startMarking();
-  else if (state === 'arrived') resetAll();
+  if (state==='idle') startMarking();
+  else if (state==='arrived') resetAll();
 }
 
 function startMarking() {
-  state = 'marking';
-  mainBtn.textContent = '⏳ Obtendo localização...';
-  mainBtn.disabled = true;
+  state='marking';
+  mainBtn.textContent='⏳ Obtendo localização...';
+  mainBtn.disabled=true;
   showToast('📡 Buscando sua localização...');
 
-  if (!navigator.geolocation) {
-    showToast('❌ Geolocalização não suportada');
-    state = 'idle';
-    mainBtn.textContent = '📍 Marcar meu lugar aqui';
-    mainBtn.disabled = false;
-    return;
-  }
+  if (!navigator.geolocation) { showToast('❌ GPS não suportado'); resetAll(); return; }
 
   navigator.geolocation.getCurrentPosition(
-    (pos) => {
-      markedPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+    pos => {
+      markedPos  = { lat: pos.coords.latitude, lng: pos.coords.longitude };
       currentPos = { ...markedPos };
-      mapCenter = { ...markedPos };
-      mapZoom = 12;
-
       startTracking();
     },
-    (err) => {
-      showToast('⚠️ Não foi possível obter localização. Usando modo demo.');
-      // DEMO MODE: fake position
-      markedPos = { lat: -25.4284, lng: -49.2733 }; // Curitiba
+    () => {
+      showToast('⚠️ GPS indisponível — modo demonstração');
+      markedPos  = { lat: -25.4284, lng: -49.2733 };
       currentPos = { ...markedPos };
-      mapCenter = { ...markedPos };
-      mapZoom = 12;
       startTracking();
-      startDemoMovement();
+      startDemo();
     },
-    { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
+    { enableHighAccuracy:true, timeout:9000, maximumAge:0 }
   );
 }
 
 function startTracking() {
-  state = 'tracking';
-  hasLeftMarkedZone = false;
+  state='tracking';
+  hasLeftMarkedZone=false;
 
-  // UI
+  map.setView([markedPos.lat, markedPos.lng], 18);
+
+  // Pin marcador
+  pinMarker = L.marker([markedPos.lat, markedPos.lng], { icon:makePinIcon(), zIndexOffset:10 })
+    .addTo(map)
+    .bindTooltip('📍 Seu lugar', { permanent:true, direction:'top', className:'leaflet-tooltip' });
+
+  // Meu ponto
+  myMarker = L.marker([currentPos.lat, currentPos.lng], { icon:makeMyIcon(), zIndexOffset:20 }).addTo(map);
+
+  // Linha tracejada
+  trackLine = L.polyline(
+    [[currentPos.lat,currentPos.lng],[markedPos.lat,markedPos.lng]],
+    { color:'rgba(255,107,26,0.7)', weight:2.5, dashArray:'9 6' }
+  ).addTo(map);
+
   setView('tracking');
-  mainBtn.style.display = 'none';
-  cancelBtn.style.display = 'block';
+  mainBtn.style.display='none';
+  cancelBtn.style.display='block';
   showToast('✅ Lugar marcado! Pode ir buscar sua bebida 🍺');
 
-  // Show dots
-  myDot.style.display = 'block';
-  pinDot.style.display = 'block';
-  accuracyRing.style.display = 'block';
-  lineSvg.style.display = 'block';
+  refreshCompass();
 
-  updateMap();
-
-  // Watch position
-  if (navigator.geolocation && !window._demoMode) {
+  if (!window._demoMode) {
     watchId = navigator.geolocation.watchPosition(
-      (pos) => {
-        currentPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        updateMap();
+      pos => {
+        currentPos = { lat:pos.coords.latitude, lng:pos.coords.longitude };
+        refreshMarkers();
+        refreshCompass();
         checkArrival();
       },
-      () => {},
-      { enableHighAccuracy: true, maximumAge: 2000 }
+      ()=>{},
+      { enableHighAccuracy:true, maximumAge:2000 }
     );
   }
 }
 
-// ─── DEMO MOVEMENT ───────────────────────────────────
-let demoAngle = 0;
-let demoTimer = null;
+function refreshMarkers() {
+  if (!myMarker || !currentPos) return;
+  myMarker.setLatLng([currentPos.lat, currentPos.lng]);
+  if (trackLine) trackLine.setLatLngs([[currentPos.lat,currentPos.lng],[markedPos.lat,markedPos.lng]]);
 
-function startDemoMovement() {
-  window._demoMode = true;
-  // Move "away" then back
-  let phase = 0;
-  demoTimer = setInterval(() => {
-    phase += 0.02;
-    const dist = Math.abs(Math.sin(phase)) * 0.0003; // ~30m max
-    currentPos = {
-      lat: markedPos.lat + Math.sin(phase) * dist,
-      lng: markedPos.lng + Math.cos(phase) * dist * 0.5
-    };
-    updateMap();
-    checkArrival();
-  }, 1000);
+  // Ajusta zoom para mostrar os dois pontos
+  const bounds = L.latLngBounds([currentPos.lat,currentPos.lng],[markedPos.lat,markedPos.lng]);
+  map.fitBounds(bounds, { padding:[70,70], maxZoom:18 });
 }
 
-// ─── UPDATE MAP ──────────────────────────────────────
-function updateMap() {
-  if (!currentPos || !markedPos) return;
-
-  const myPx = latLngToPixel(currentPos.lat, currentPos.lng);
-  const pinPx = latLngToPixel(markedPos.lat, markedPos.lng);
-
-  // Recenter map to keep both visible
-  mapCenter = {
-    lat: (currentPos.lat + markedPos.lat) / 2,
-    lng: (currentPos.lng + markedPos.lng) / 2
-  };
-
-  const myPx2 = latLngToPixel(currentPos.lat, currentPos.lng);
-  const pinPx2 = latLngToPixel(markedPos.lat, markedPos.lng);
-
-  // My dot
-  myDot.style.left = myPx2.x + 'px';
-  myDot.style.top = myPx2.y + 'px';
-
-  // Pin
-  pinDot.style.left = pinPx2.x + 'px';
-  pinDot.style.top = pinPx2.y + 'px';
-
-  // Accuracy ring (fake 20m)
-  const ringSize = 60;
-  accuracyRing.style.width = ringSize + 'px';
-  accuracyRing.style.height = ringSize + 'px';
-  accuracyRing.style.left = myPx2.x + 'px';
-  accuracyRing.style.top = myPx2.y + 'px';
-
-  // Dashed line
-  linePath.setAttribute('d', `M${myPx2.x},${myPx2.y} L${pinPx2.x},${pinPx2.y}`);
-
-  // Compass arrow
+function refreshCompass() {
+  if (!currentPos||!markedPos) return;
   const dist = haversine(currentPos.lat, currentPos.lng, markedPos.lat, markedPos.lng);
   const bear = bearing(currentPos.lat, currentPos.lng, markedPos.lat, markedPos.lng);
-
-  arrowSvg.style.transform = `translate(-50%, -50%) rotate(${bear}deg)`;
-
-  if (dist < 1000) {
-    distLabel.textContent = Math.round(dist);
-  } else {
-    distLabel.textContent = (dist/1000).toFixed(1) + 'km';
-  }
-
-  bearingLabel.textContent = '↗ Direção: ' + bearingName(bear);
+  arrowSvg.style.transform = `translate(-50%,-50%) rotate(${bear}deg)`;
+  distVal.textContent = dist<1000 ? Math.round(dist) : (dist/1000).toFixed(1)+'km';
+  dirLabel.textContent = '↗ ' + bName(bear);
 }
 
 function checkArrival() {
-  if (!currentPos || !markedPos || state !== 'tracking') return;
-  const dist = haversine(currentPos.lat, currentPos.lng, markedPos.lat, markedPos.lng);
-
-  // Primeiro espera você se afastar do ponto marcado
+  if (!currentPos||!markedPos||state!=='tracking') return;
+  const dist = haversine(currentPos.lat,currentPos.lng,markedPos.lat,markedPos.lng);
   if (!hasLeftMarkedZone) {
-    if (dist >= DEPARTURE_THRESHOLD) {
-      hasLeftMarkedZone = true;
-      showToast('🚶 Rastreando... volte quando quiser!');
-    }
+    if (dist>=DEPARTURE_DIST) { hasLeftMarkedZone=true; showToast('🚶 Rastreando! Volte quando quiser.'); }
     return;
   }
-
-  // Só então verifica se voltou
-  if (dist <= ARRIVAL_THRESHOLD) {
-    triggerArrival();
-  }
+  if (dist<=ARRIVAL_DIST) triggerArrival();
 }
 
-// ─── ARRIVAL ─────────────────────────────────────────
 function triggerArrival() {
-  state = 'arrived';
+  state='arrived';
   if (watchId) navigator.geolocation.clearWatch(watchId);
   if (demoTimer) clearInterval(demoTimer);
+  window._demoMode=false;
+
+  if (pinMarker) {
+    pinMarker.setIcon(makePinIcon(true));
+    pinMarker.unbindTooltip();
+    pinMarker.bindTooltip('🟢 Você chegou!',{permanent:true,direction:'top'}).openTooltip();
+  }
+  if (trackLine) { map.removeLayer(trackLine); trackLine=null; }
+  map.setView([markedPos.lat,markedPos.lng], 18);
 
   setView('arrived');
-  statusPill.className = 'status-pill arrived';
-  statusPill.textContent = 'CHEGOU! ✓';
-
-  pinDot.classList.add('arrived-pin');
-  lineSvg.style.display = 'none';
-
-  mainBtn.style.display = 'block';
-  mainBtn.textContent = '🔄 Marcar novo lugar';
-  mainBtn.disabled = false;
-  cancelBtn.style.display = 'none';
-
+  statusPill.className='status-pill arrived';
+  statusPill.textContent='CHEGOU! ✓';
+  mainBtn.style.display='block';
+  mainBtn.textContent='🔄 Marcar novo lugar';
+  mainBtn.disabled=false;
+  cancelBtn.style.display='none';
   showToast('🟢 Você chegou ao seu lugar!', 4000);
 }
 
-// ─── CANCEL ──────────────────────────────────────────
 function cancelTracking() {
   if (watchId) navigator.geolocation.clearWatch(watchId);
   if (demoTimer) clearInterval(demoTimer);
-  window._demoMode = false;
+  window._demoMode=false;
   resetAll();
   showToast('Marcação cancelada');
 }
 
 function resetAll() {
-  state = 'idle';
-  markedPos = null;
-  currentPos = null;
-  watchId = null;
-  hasLeftMarkedZone = false;
-
+  state='idle'; markedPos=null; currentPos=null; watchId=null; hasLeftMarkedZone=false;
+  if (myMarker)  { map.removeLayer(myMarker);  myMarker=null; }
+  if (pinMarker) { map.removeLayer(pinMarker); pinMarker=null; }
+  if (trackLine) { map.removeLayer(trackLine); trackLine=null; }
+  map.setView([-15.7801,-47.9292], 4);
   setView('idle');
-  mainBtn.textContent = '📍 Marcar meu lugar aqui';
-  mainBtn.disabled = false;
-  mainBtn.style.display = 'block';
-  cancelBtn.style.display = 'none';
-
-  myDot.style.display = 'none';
-  pinDot.style.display = 'none';
-  pinDot.classList.remove('arrived-pin');
-  accuracyRing.style.display = 'none';
-  lineSvg.style.display = 'none';
-
-  statusPill.className = 'status-pill idle';
-  statusPill.textContent = 'AGUARDANDO';
-
-  drawStreets();
+  mainBtn.textContent='📍 Marcar meu lugar aqui';
+  mainBtn.disabled=false; mainBtn.style.display='block';
+  cancelBtn.style.display='none';
+  statusPill.className='status-pill idle';
+  statusPill.textContent='AGUARDANDO';
 }
 
-// ─── VIEW SWITCHER ────────────────────────────────────
+function startDemo() {
+  window._demoMode=true;
+  let phase=0;
+  demoTimer=setInterval(()=>{
+    phase+=0.022;
+    const d=Math.abs(Math.sin(phase))*0.00032;
+    currentPos={ lat:markedPos.lat+Math.sin(phase)*d, lng:markedPos.lng+Math.cos(phase)*d*0.6 };
+    refreshMarkers(); refreshCompass(); checkArrival();
+  },1000);
+}
+
 function setView(v) {
-  idleView.style.display = v === 'idle' ? 'flex' : 'none';
-  compassView.classList.toggle('active', v === 'tracking');
-  arrivedView.classList.toggle('active', v === 'arrived');
-
-  if (v === 'tracking') {
-    statusPill.className = 'status-pill tracking';
-    statusPill.textContent = 'RASTREANDO';
-  }
+  idleView.style.display    = v==='idle'     ? 'flex' : 'none';
+  compassView.classList.toggle('active', v==='tracking');
+  arrivedView.classList.toggle('active',  v==='arrived');
+  if (v==='tracking') { statusPill.className='status-pill tracking'; statusPill.textContent='RASTREANDO'; }
 }
 
-// ─── TOAST ───────────────────────────────────────────
 let toastTimer;
-function showToast(msg, dur = 2800) {
-  const t = document.getElementById('toast');
-  t.textContent = msg;
-  t.classList.add('show');
+function showToast(msg, dur=2800) {
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), dur);
+  toastTimer=setTimeout(()=>t.classList.remove('show'), dur);
 }
 
-// Init
 setView('idle');
 </script>
 </body>
